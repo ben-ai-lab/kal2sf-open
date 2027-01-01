@@ -22,9 +22,9 @@
 
 | GetWeather task | precision | accuracy | recall | hallucinations |
 | -- | -- | -- |  --- | -- |
-|  original validation dataset   | 87%  | 63%    | 80% | data noise must be removed              |
-| denoised validation dataset | 98% | 94% | 98% | eliminiated, OOC not hallucinations|
-| data supplemented to training dataset    | 100% | 100% | 100% | eliminiated|
+|  original validation dataset   | 87%  | 63%    | 80% | data noise are not hallucinations       |
+| denoised validation dataset | 98% | 94% | 98% | eliminated, OOC are not hallucinations |
+| data supplemented to training dataset    | 100% | 100% | 100% | eliminated |
 
 #### white-box explainability achieved
 
