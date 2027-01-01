@@ -680,9 +680,9 @@ def direct_resources():
     path = paths.DEPENDENCY_DIR
     checkpoint = path / 'en/depparse' / (DEPENDENCY_PACKAGES['depparse'] + '.pt')
     if not checkpoint.is_file():
-        raise RuntimeError(f'依存模型缺失：{checkpoint}。'
-                           '请检查 NLP_settings.py 的 DEPENDENCY_DIR，或运行 '
-                           'python -B nlp_module/NLP_stanza_toolkit.py --download-models。')
+        raise RuntimeError(f'Missing dependency parser model: {checkpoint}. '
+                           'Check DEPENDENCY_DIR in NLP_settings.py or run '
+                           'python -B nlp_module/NLP_stanza_toolkit.py --download-models')
     return path
 
 

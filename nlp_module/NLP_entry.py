@@ -269,7 +269,7 @@ class IndexedSentenceData(Mapping):
             path, expected = self.entries[i]
             payload = path.read_bytes()
             if sha256(payload).hexdigest() != expected:
-                raise ValueError(f'Cached sentence results changed: {path}')
+                raise ValueError(f'Cached results changed for sentence {i}.')
             decode = gzip.decompress if path.suffix == '.gz' else zlib.decompress
             self.last = i, json.loads(decode(payload))
         return self.last[1]
@@ -473,10 +473,10 @@ def unpack_prepared(row, entry, expected_sha256):
     """Verify both gold-bound training input and the global frozen tree hash."""
     from nlp_module.NLP_stanza_toolkit import validate_sentence_syntax
     if entry['row_sha256'] != digest(row):
-        raise ValueError('本轮内存中的 CT 与当前训练句/标注不一致')
+        raise ValueError('The prepared tree does not match the training sentence or its labels.')
     syntax = _unpack_syntax(entry['payload'])
     if digest(syntax) != expected_sha256:
-        raise ValueError('本轮内存中的 CT 与全局 Concept 证据不一致')
+        raise ValueError('The prepared tree does not match the Concept data.')
     return validate_sentence_syntax(row['text'], syntax)
 
 

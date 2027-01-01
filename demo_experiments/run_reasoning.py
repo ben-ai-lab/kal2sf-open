@@ -10,7 +10,8 @@ if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from demo_experiments.run_learning import (
-    DEFAULT_TASK, TASKS, Progress, add_data_flags, condition_text, elapsed, learning_directory, parse_task, service_text,
+    DEFAULT_TASK, TASKS, Progress, add_data_flags, condition_text, elapsed, learning_directory,
+    parse_task, service_entries, service_text,
 )
 from knowledge_base.KB_settings import OUTPUT_ROOT
 from knowledge_base.Services_read import load as read_json, load_learning_model
@@ -43,12 +44,16 @@ def select_snips_run(task, directory, learning_root, *, data='denoised'):
         if not (directory / filename).is_file():
             raise FileNotFoundError(f'Missing {filename} in {directory}. Run Learning again.')
     model = load_learning_model(directory)
-    if summary['resources_sha256'] != model['resources_sha256']:
-        raise ValueError(f'Model does not match {report}. Run Learning again.')
     if model['task'] != name:
         raise ValueError(f"Expected a model for {name}, got {model['task']}")
     if model['status'] != 'available' or model['final_metrics']['L'] != 0:
         raise ValueError(f'{name}: no eligible R* for this Learning run')
+    if 'resources_sha256' in summary:
+        matches = summary['resources_sha256'] == model['resources_sha256']
+    else:
+        matches = summary['services'] == service_entries(model['resources']['rules'])
+    if not matches:
+        raise ValueError(f'Model does not match {report}. Run Learning again.')
     return directory, model
 
 
@@ -92,9 +97,9 @@ def reasoning_report(directory, result):
                          reference=reference, predicted=record['predicted'], requests=record['requests'],
                          false_positives=record['false_positives'], false_negatives=record['false_negatives']))
     write_json(directory/'results.json', dict(task=result['task'], test_sentence_count=len(rows),
-                                       data=result.get('data', 'denoised'), model_sha256=result.get('model_sha256'),
+                                       data=result.get('data', 'denoised'),
                                        metrics=metrics, sentences=rows))
-    with (directory/'results.txt').open('w', encoding='utf-8') as stream:
+    with (directory/'requests.txt').open('w', encoding='utf-8') as stream:
         print(f"{result['task']} | {len(rows)} sentences | TP {metrics['tp']} | "
               f"FP {metrics['fp']} | FN {metrics['fn']}", file=stream)
         print(score_line(metrics), file=stream)
@@ -116,7 +121,7 @@ def reasoning_report(directory, result):
 def run_snips_reasoning(task=None, learning_run=None, sentences=None, output=None, *, debug=False, data='denoised'):
     started = time.perf_counter()
     logging.getLogger('stanza').setLevel(logging.WARNING)
-    from reasoning_stage.Reasoning_entry import reason_model_dataset
+    from reasoning_stage.Reasoning_entry import debug_details, reason_model_dataset
     root = (output or OUTPUT_ROOT).resolve()
     directory, model = select_snips_run(task, learning_run, root, data=data)
     task=model['task']
@@ -157,7 +162,7 @@ def run_snips_reasoning(task=None, learning_run=None, sentences=None, output=Non
         progress.update('Validation', completed, len(rows))
 
     identity = reasoning_identity(next(iter(model['resources']['schema'].values()))['ner_provider'])
-    retired = ('reasoning_completion.json', 'Stanza.jsonl', 'sentence_nlp_data',
+    retired = ('results.txt', 'reasoning_completion.json', 'Stanza.jsonl', 'sentence_nlp_data',
                'debug', 'debug/Stanza.jsonl', 'debug/details.json', 'debug/sentence_nlp_data')
     with stage_output(dest, retired=retired) as staging:
         details = staging/'debug/sentence_nlp_data' if debug else None
@@ -178,7 +183,7 @@ def run_snips_reasoning(task=None, learning_run=None, sentences=None, output=Non
             result['blind_ne'] = dict(top_k=reasoning_settings.NER_TOP_K,
                                       policy=result['definitions']['blind_boundary_policy'])
             result['blind_ne']['ner_score_diff_threshold'] = result['definitions']['ner_score_diff_threshold']
-            write_json(staging/'debug/details.json', result)
+            write_json(staging/'debug/details.json', debug_details(result))
     metrics = result['metrics']
     print(f"Reasoning complete in {elapsed(started)} | "
           f"TP {metrics['tp']} | FP {metrics['fp']} | FN {metrics['fn']}")

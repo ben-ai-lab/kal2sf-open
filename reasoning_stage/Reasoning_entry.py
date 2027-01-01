@@ -251,6 +251,20 @@ def _evaluation_setup(model, texts):
             yield checked, None
 
 
+def debug_details(value):
+    """Omit internal checksums and hash-based IDs without changing the live model or parser data."""
+    if isinstance(value, dict):
+        fields = {}
+        for name, item in value.items():
+            if name in ('rule_id', 'analysis_id', 'sha256') or str(name).endswith('_sha256'):
+                continue
+            fields[name] = debug_details(item)
+        return fields
+    if isinstance(value, (list, tuple)):
+        return [debug_details(item) for item in value]
+    return value
+
+
 def reason_model_dataset(data, model, *, syntax_by_index=None, ner_by_index=None,
                           parser=None, ner_provider=None, on_result=None,
                           details_directory=None, on_nlp=None, summarize_predictions=None, summarize_requests=None):
@@ -387,7 +401,8 @@ def _evaluate_rows(rows, model, snips, original, sklearn_version, syntax_by_inde
                 # Serialize this sentence before releasing its trees/NE/MC details.
                 # The result keeps file references, not all sentences' object graphs.
                 path = details_directory / f'{index}.json'
-                write_json(path, dict(record, inference=answer, syntax=syntax, ner=annotation), indent=None)
+                details = dict(record, inference=answer, syntax=syntax, ner=annotation)
+                write_json(path, debug_details(details), indent=None)
                 record.update(details_file=str(path.resolve()),
                               ne_selection=deepcopy((syntax or {}).get('diagnostics', {}).get('blind_role_vote')))
             if status != 'complete':
@@ -413,30 +428,28 @@ def _evaluate_rows(rows, model, snips, original, sklearn_version, syntax_by_inde
 
 
 def format_model_metrics(result):
-    """Concise TXT accompanying complete per-sentence requests, rules and proofs."""
-    lines = [f"Task: {result['task']}", '范围：'+result['scope'],
-             f"测试句数：{result['test_sentence_count']}"]
+    """Summarize the slot and sentence metrics for a Reasoning run."""
+    lines = [f"Task: {result['task']}", f"Scope: {result['scope']}",
+             f"Test sentences: {result['test_sentence_count']}"]
     if result['evaluation_status'] != 'evaluated':
-        lines.append('无合法 R*，未评估。' if result['evaluation_status'] == 'no_rstar'
-                     else '无测试数据，未评估。')
-    else:
-        definitions = result.get('definitions', {})
-        backend = definitions.get('metric_backend')
-        # Describe saved results truthfully, including pre-strict historical reports.
-        title=('允许一个前导 the 的跨度+完整label' if backend and
-               backend.get('matching')=='same-label-same-end-single-leading-the-v1' else '严格跨度+完整label')
-        if backend:
-            lines.append(f"主指标计分库：{backend.get('library', '')} {backend['version']}；"
-                         f"{backend['scorer']}，{title}，micro汇总；P/R/F1分母为零时返回0。")
-            if backend.get('acc_scorer'):
-                lines.append(f"ACC：{backend['acc_scorer']}，所有 SV 边界和 label 完全一致的句数 / 总句数；"
-                             "多报、漏报或推理失败均算错，不计 Intent。")
-        formats = (
-            (title, 'metrics'), ('历史修订口径（非主指标）', 'historical_revised_metrics'))
-        for title, field in formats:
-            lines.append(title+'：'+str(result[field]))
-        if not backend or not backend.get('acc_scorer'):
-            lines.append('SF acc=' + definitions.get('acc', 'TP/(TP+FP+FN)') + '。')
-        lines += ['历史修订口径：同跨度错label仅计FP，不额外计FN。',
-                  '状态：'+result['state']+'；逐句状态：'+str(result['status_counts'])]
-    return '\n'.join(lines)+'\n'
+        reason = 'No eligible R*' if result['evaluation_status'] == 'no_rstar' else 'No test data'
+        lines.append(f'Not evaluated: {reason}.')
+        return '\n'.join(lines) + '\n'
+
+    definitions = result.get('definitions', {})
+    backend = definitions.get('metric_backend')
+    title = 'Exact span and label'
+    if backend:
+        if backend.get('matching') == 'same-label-same-end-single-leading-the-v1':
+            title = 'Span and label allowing one leading "the"'
+        lines.append(f"Scoring: {backend.get('library', '')} {backend['version']}, "
+                     f"{backend['scorer']}, micro average, zero division = 0.")
+        if backend.get('acc_scorer'):
+            lines.append(f"Accuracy: {backend['acc_scorer']}, exact slot match per sentence, "
+                         "excluding intent. Failed sentences count as incorrect.")
+    lines.append(f"{title}: {result['metrics']}")
+    lines.append(f"Legacy metrics (same-span label errors count as FP only): {result['historical_revised_metrics']}")
+    if not backend or not backend.get('acc_scorer'):
+        lines.append('Slot accuracy: ' + definitions.get('acc', 'TP/(TP+FP+FN)'))
+    lines.append(f"Status: {result['state']}; sentence counts: {result['status_counts']}")
+    return '\n'.join(lines) + '\n'

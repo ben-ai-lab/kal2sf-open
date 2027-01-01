@@ -234,8 +234,8 @@ def service_text(service):
     return f"∀x, {body} ⇒ fill_slot(slot[{service['target']}], x)"
 
 
-def learning_report(directory, summary, services):
-    """One Service per line; keep numeric confidence in the JSON report."""
+def service_entries(services):
+    """The ordered Service list shared by the report writer and model check."""
     ordered = []
     for service in services.values():
         confidence = None
@@ -243,14 +243,20 @@ def learning_report(directory, summary, services):
             confidence = float(Fraction(service['probability']))
         ordered.append((service['target'], service['condition_count'], service_text(service), confidence))
     selected = []
-    ordered.sort()
+    for _, _, expression, confidence in sorted(ordered):
+        entry = dict(service=expression)
+        if confidence is not None:
+            entry['confidence'] = confidence
+        selected.append(entry)
+    return selected
+
+
+def learning_report(directory, summary, services):
+    """One Service per line; keep numeric confidence in the JSON report."""
+    selected = service_entries(services)
     with (directory/'services.txt').open('w', encoding='utf-8') as stream:
-        for _, _, expression, confidence in ordered:
-            entry = dict(service=expression)
-            if confidence is not None:
-                entry['confidence'] = confidence
-            selected.append(entry)
-            print('Service: ' + expression, file=stream)
+        for entry in selected:
+            print('Service: ' + entry['service'], file=stream)
     write_json(directory/'learning_result.json', dict(summary, retained_services=len(selected), services=selected))
 
 
@@ -261,7 +267,7 @@ def publish_learning(destination, work, result, *, roc, **statistics):
                       ner_score_diff_threshold=NER_SCORE_DIFF_THRESHOLD)
     parameters['min_service_confidence'] = float(Fraction(parameters.pop('min_rule_confidence')))
     final = summary['final']
-    report = dict(task=task, resources_sha256=result['model']['resources_sha256'], **statistics, parameters=parameters,
+    report = dict(task=task, **statistics, parameters=parameters,
                   final=dict(L=final['L'], loss_components=final['loss_components']),
                   eligible_Rstar=summary['eligible_Rstar'])
     retired = ('rules.txt', 'learning_result.json.gz', 'model.json.gz', 'model.json',

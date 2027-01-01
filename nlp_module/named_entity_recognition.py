@@ -826,9 +826,9 @@ class StanzaDefaultRankedNER:
         root = self.choose_model_directory(self.model_dir)
         required = ('resources.json', 'en/tokenize/combined.pt', 'en/ner/'+self.model+'.pt')
         missing = [name for name in required if not (root/name).is_file()]
-        hint = '请检查 nlp_module/NLP_settings.py 中的 NER_DIR；本入口不会自动下载。'
+        hint = 'Check NER_DIR in nlp_module/NLP_settings.py. Models are not downloaded automatically.'
         if missing:
-            raise ValueError(f'NE 模型资源不完整：{root}；缺少：{", ".join(missing)}。{hint}')
+            raise ValueError(f'Missing NER resources in {root}: {", ".join(missing)}. {hint}')
         options = dict(lang='en', dir=str(root), package=None,
             processors={'tokenize': 'combined', 'ner': self.model}, use_gpu=False,
             download_method=None, verbose=False, tokenize_no_ssplit=True, ner_batch_size=1)
@@ -837,7 +837,7 @@ class StanzaDefaultRankedNER:
         try:
             pipeline = stanza.Pipeline(**options)
         except FileNotFoundError as error:
-            raise ValueError(f'NE 模型依赖缺失：{root}；{error}。{hint}') from error
+            raise ValueError(f'Missing NER dependency in {root}: {error}. {hint}') from error
         processor = pipeline.processors['ner']
         if len(processor.trainers) != 1 or len(processor.model_paths) != 1:
             raise ValueError('Ranked paths require one OntoNotes model, not multiple taggers')

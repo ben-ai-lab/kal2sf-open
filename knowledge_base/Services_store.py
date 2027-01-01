@@ -30,12 +30,12 @@ def stage_output(destination, *, retired=()):
         if destination.exists():
             # Preserve notes and Finder metadata; obsolete numbered sentence files are outputs.
             if destination.is_symlink():
-                raise ValueError(f'输出目录不能是符号链接：{destination}')
+                raise ValueError(f'Output directory must not be a symbolic link: {destination}')
             for path in destination.rglob('*'):
                 relative = path.relative_to(destination)
                 target = new / relative
                 if path.is_symlink():
-                    raise ValueError(f'输出目录内有其他目录或符号链接：{path}')
+                    raise ValueError(f'Symbolic link in output directory: {path}')
                 if relative.as_posix() in retired:
                     continue
                 if (relative.parent in (Path('sentence_nlp_data'), Path('debug/sentence_nlp_data'))
@@ -43,7 +43,7 @@ def stage_output(destination, *, retired=()):
                         and path.name.partition('.')[2] in ('json', 'json.gz')):
                     continue
                 if path.is_dir() != target.is_dir():
-                    raise ValueError(f'输出目录内有其他目录或符号链接：{path}')
+                    raise ValueError(f'Conflicting file or directory in output: {path}')
                 if target.exists():
                     continue
                 target.parent.mkdir(parents=True, exist_ok=True)

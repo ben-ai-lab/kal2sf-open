@@ -43,6 +43,9 @@ python -B demo_experiments/run_learning.py --denoised-data
 python -B demo_experiments/run_reasoning.py --original-data
 ```
 
+- Service: `tmp/output/GetWeather/learning/services.txt`
+- Requests and matching Services: `tmp/output/GetWeather/reasoning_original/requests.txt`
+
 ### Experiment 2: denoised training set → denoised validation set
 
 ```bash
@@ -50,9 +53,15 @@ python -B demo_experiments/run_learning.py --denoised-data
 python -B demo_experiments/run_reasoning.py --denoised-data
 ```
 
+- Service: `tmp/output/GetWeather/learning/services.txt`
+- Requests and matching Services: `tmp/output/GetWeather/reasoning/requests.txt`
+
 ### Experiment 3: denoised training set + [6 supplemental examples](../datasets/snips_experiment/GetWeather_supplemental_data/train_GetWeather_supplemental.json) → denoised validation set
 
 ```bash
 python -B demo_experiments/run_learning.py --supplementing-data
 python -B demo_experiments/run_reasoning.py --supplementing-data
 ```
+
+- Service: `tmp/output/GetWeather/learning_supplementing/services.txt`
+- Requests and matching Services: `tmp/output/GetWeather/reasoning_supplementing/requests.txt`
