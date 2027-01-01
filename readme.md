@@ -56,9 +56,6 @@
 ## English
 * [instructions](docs/instructions_en.md)
 
-## 中文
-* [instructions](docs/instructions_cn.md)
-
 ## BenAI Lab
 * [homepage on GitHub](https://ben-ai-lab.github.io)
 * [official website](http://benai.com.cn/en/benai-lab/)
