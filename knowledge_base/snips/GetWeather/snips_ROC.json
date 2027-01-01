@@ -1,0 +1,11 @@
+{
+  "city": ["MAX", "NE:GPE"],
+  "condition_description": ["MAX"],
+  "condition_temperature": ["MAX"],
+  "country": ["EXT"],
+  "current_location": ["MAX"],
+  "geographic_poi": ["MAX", "NE:FAC", "NE:LOC"],
+  "spatial_relation": ["MAX"],
+  "state": ["EXT"],
+  "timeRange": ["MAX", "NE:DATE", "NE:TIME"]
+}

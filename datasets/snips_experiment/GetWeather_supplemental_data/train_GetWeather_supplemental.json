@@ -1,0 +1,90 @@
+{
+  "rasa_nlu_data": {
+    "common_examples": [
+      {
+        "text": "What is the forecast near the state of Ohio?",
+        "intent": "GetWeather",
+        "entities": [
+          {
+            "start": 21,
+            "end": 25,
+            "value": "near",
+            "entity": "spatial_relation"
+          },
+          {
+            "start": 39,
+            "end": 43,
+            "value": "Ohio",
+            "entity": "state"
+          }
+        ]
+      },
+      {
+        "text": "What is the forecast for Eifel National Park and other locations within the same area?",
+        "intent": "GetWeather",
+        "entities": [
+          {
+            "start": 25,
+            "end": 44,
+            "value": "Eifel National Park",
+            "entity": "geographic_poi"
+          },
+          {
+            "start": 65,
+            "end": 85,
+            "value": "within the same area",
+            "entity": "spatial_relation"
+          }
+        ]
+      },
+      {
+        "text": "What is the weather in Colorado City?",
+        "intent": "GetWeather",
+        "entities": [
+          {
+            "start": 23,
+            "end": 36,
+            "value": "Colorado City",
+            "entity": "city"
+          }
+        ]
+      },
+      {
+        "text": "What is the weather forecast for Fox Chapel?",
+        "intent": "GetWeather",
+        "entities": [
+          {
+            "start": 33,
+            "end": 43,
+            "value": "Fox Chapel",
+            "entity": "city"
+          }
+        ]
+      },
+      {
+        "text": "What is the weather for Virgin Islands National Park?",
+        "intent": "GetWeather",
+        "entities": [
+          {
+            "start": 24,
+            "end": 52,
+            "value": "Virgin Islands National Park",
+            "entity": "geographic_poi"
+          }
+        ]
+      },
+      {
+        "text": "What is the forecast for Delaware and Lehigh National Heritage Corridor?",
+        "intent": "GetWeather",
+        "entities": [
+          {
+            "start": 25,
+            "end": 71,
+            "value": "Delaware and Lehigh National Heritage Corridor",
+            "entity": "geographic_poi"
+          }
+        ]
+      }
+    ]
+  }
+}
