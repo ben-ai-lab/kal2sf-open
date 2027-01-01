@@ -20,7 +20,7 @@ Repository: [sonos/nlu-benchmark · 2017-06-custom-intent-engines/GetWeather/](h
 
 ### 2. Convert the format
 
-Format conversion with [convert_snips.py](datasets/getweather_denoise_toolkit/convert_snips.py)
+Format conversion with [convert_snips.py](../datasets/getweather_denoise_toolkit/convert_snips.py)
 
 ```bash
 python datasets/getweather_denoise_toolkit/convert_snips.py
@@ -28,7 +28,7 @@ python datasets/getweather_denoise_toolkit/convert_snips.py
 
 ### 3. Denoise
 
-Denoising script [denoise_snips.py](datasets/getweather_denoise_toolkit/denoise_snips.py)
+Denoising script [denoise_snips.py](../datasets/getweather_denoise_toolkit/denoise_snips.py)
 
 ```bash
 python datasets/getweather_denoise_toolkit/denoise_snips.py
@@ -50,7 +50,7 @@ python -B demo_experiments/run_learning.py --denoised-data
 python -B demo_experiments/run_reasoning.py --denoised-data
 ```
 
-### Experiment 3: denoised training set + [6 supplemental examples](datasets/snips_experiment/GetWeather_supplemental_data/train_GetWeather_supplemental.json) → denoised validation set
+### Experiment 3: denoised training set + [6 supplemental examples](../datasets/snips_experiment/GetWeather_supplemental_data/train_GetWeather_supplemental.json) → denoised validation set
 
 ```bash
 python -B demo_experiments/run_learning.py --supplementing-data

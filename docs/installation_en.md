@@ -119,4 +119,4 @@ Repository: [google/electra-large-discriminator](https://huggingface.co/google/e
 Repository: [stanfordnlp/CoreNLP](https://github.com/stanfordnlp/CoreNLP)
 
 - Download: [`stanford-corenlp-4.5.10.zip`](https://stanfordnlp.github.io/CoreNLP/history.html)
-- After unzipping, copy the two jar files to: `large_files/stanford-corenlp/`
+- After extracting the ZIP file, copy all contents of the extracted folder to `large_files/stanford-corenlp/`.

@@ -119,4 +119,4 @@ python -B nlp_module/NLP_stanza_toolkit.py --download-models
 仓库：[stanfordnlp/CoreNLP](https://github.com/stanfordnlp/CoreNLP)
 
 - 下载：[`stanford-corenlp-4.5.10.zip`](https://stanfordnlp.github.io/CoreNLP/history.html)
-- 解压后将两个jar文件复制到：`large_files/stanford-corenlp/`
+- 解压后将文件夹内的全部内容复制到 `large_files/stanford-corenlp/`。

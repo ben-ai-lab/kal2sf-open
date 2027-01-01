@@ -20,7 +20,7 @@
 
 ### 2. 转换格式
 
-[convert_snips.py](datasets/getweather_denoise_toolkit/convert_snips.py) 格式转换
+[convert_snips.py](../datasets/getweather_denoise_toolkit/convert_snips.py) 格式转换
 
 ```bash
 python datasets/getweather_denoise_toolkit/convert_snips.py
@@ -28,7 +28,7 @@ python datasets/getweather_denoise_toolkit/convert_snips.py
 
 ### 3. 去噪
 
-[denoise_snips.py](datasets/getweather_denoise_toolkit/denoise_snips.py) 去噪脚本
+[denoise_snips.py](../datasets/getweather_denoise_toolkit/denoise_snips.py) 去噪脚本
 
 ```bash
 python datasets/getweather_denoise_toolkit/denoise_snips.py
@@ -50,7 +50,7 @@ python -B demo_experiments/run_learning.py --denoised-data
 python -B demo_experiments/run_reasoning.py --denoised-data
 ```
 
-### 实验三：去噪训练集 + [6 条补充样本](datasets/snips_experiment/GetWeather_supplemental_data/train_GetWeather_supplemental.json) → 去噪验证集
+### 实验三：去噪训练集 + [6 条补充样本](../datasets/snips_experiment/GetWeather_supplemental_data/train_GetWeather_supplemental.json) → 去噪验证集
 
 ```bash
 python -B demo_experiments/run_learning.py --supplementing-data
