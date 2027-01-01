@@ -43,6 +43,8 @@ python -B demo_experiments/run_learning.py --denoised-data
 python -B demo_experiments/run_reasoning.py --original-data
 ```
 
+**Experiment outputs:**
+
 - Service: `tmp/output/GetWeather/learning/services.txt`
 - Requests and matching Services: `tmp/output/GetWeather/reasoning_original/requests.txt`
 
@@ -53,6 +55,8 @@ python -B demo_experiments/run_learning.py --denoised-data
 python -B demo_experiments/run_reasoning.py --denoised-data
 ```
 
+**Experiment outputs:**
+
 - Service: `tmp/output/GetWeather/learning/services.txt`
 - Requests and matching Services: `tmp/output/GetWeather/reasoning/requests.txt`
 
@@ -62,6 +66,8 @@ python -B demo_experiments/run_reasoning.py --denoised-data
 python -B demo_experiments/run_learning.py --supplementing-data
 python -B demo_experiments/run_reasoning.py --supplementing-data
 ```
+
+**Experiment outputs:**
 
 - Service: `tmp/output/GetWeather/learning_supplementing/services.txt`
 - Requests and matching Services: `tmp/output/GetWeather/reasoning_supplementing/requests.txt`
