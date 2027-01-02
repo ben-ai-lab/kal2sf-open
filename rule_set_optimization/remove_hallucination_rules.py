@@ -26,12 +26,10 @@ def make_pack(candidates, schema, ids, parser_id, *, task=None):
     from reasoning_stage.service_request_matching import COVER_ARBITRATION
     rules = candidates['rules']
     chosen = {rid: rules[rid] for rid in sorted(ids)}
-    table = candidates['distribution']
     return dict(schema=schema, recognition=candidates['recognition'], rules=chosen,
         matching_protocol=PIPELINE_PROTOCOL, output_arbitration=COVER_ARBITRATION,
         syntax_parser_identity=parser_id, boundary_task=task,
-        services=seal_sf_services(chosen, schema, provenance=candidates['provenance'],
-                                 dd_distribution=table))
+        services=seal_sf_services(chosen, schema, provenance=candidates['provenance']))
 
 
 def write_cover_index(path, rules, *, verification=False):
@@ -648,7 +646,7 @@ class _StaticCache:
             # Split only model wrappers, not every leaf of a rule/parse tree.
             # Unrecognised or deeper structures use the normal C JSON encoder.
             elif (depth < 4 and isinstance(obj, dict) and
-                  obj.keys() & {'schema', 'recognition', 'services', 'dd_distribution'}):
+                  obj.keys() & {'schema', 'recognition', 'services'}):
                 result.update(b'{')
                 for i, (name, child) in enumerate(sorted(obj.items())):
                     if i:
@@ -736,7 +734,7 @@ class _RunCache(_StaticCache):
     """Private run: key by identity and retain inputs until eviction to prevent ID reuse."""
     _TASK_VALUES = frozenset((
         'matching_channel_schema', 'matching_channel_enabled', 'recognition_channels',
-        'semantic_hybrid_forms', 'model_ner_schema', 'validated_dd_distribution',
+        'semantic_hybrid_forms', 'model_ner_schema',
         'validated_sf_services', 'validated_service_view_group', 'sf_endpoint_recognition',
         'matching_channel_resources',
     ))

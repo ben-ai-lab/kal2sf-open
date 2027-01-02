@@ -9,7 +9,7 @@ import json
 PROJECT = Path(__file__).resolve().parents[1]
 MODEL_PROTOCOL = 'kal2-current-model-v3-basic-ud'
 PIPELINE_PROTOCOL = 'sf-joint-actual-parent-centre-local-requests-v12'
-SF_SERVICE_PROTOCOL = 'sf-complete-rule-antecedents-v8'
+SF_SERVICE_PROTOCOL = 'sf-complete-rule-antecedents-v9'
 
 
 def key(value):
@@ -107,7 +107,7 @@ def canonical_chunks(value):
     """Canonical JSON bytes without materialising a complete Task/model."""
     active = set()
     wrappers = {'observations', 'channel_observations', 'provenance', 'resources',
-                'services', 'rules', 'views', 'dd_distribution', 'groups',
+                'services', 'rules', 'views', 'groups',
                 'recognition', 'schema', 'models'}
 
     def emit(item):
@@ -177,10 +177,6 @@ def _validate_service_groups(resources):
     pack = resources['services']
     if not pack.get('provenance', {}).get('observations_sha256'):
         raise ValueError('Missing source data provenance')
-    from learning_stage.dependency_discovery import validate_distribution
-    validate_distribution(pack.get('dd_distribution'))
-    if pack['dd_distribution'].get('observations_sha256') != pack['provenance']['observations_sha256']:
-        raise ValueError('DD and Service training records are missing or inconsistent. Run Learning again.')
     for rule in resources['rules'].values():
         static_value('validated_service_view_group', (rule,), (), lambda: _validate_service_view_group(rule))
     return True

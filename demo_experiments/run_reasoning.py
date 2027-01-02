@@ -58,7 +58,7 @@ def select_snips_run(task, directory, learning_root, *, data='denoised'):
 
 
 def prediction_services(answer, services):
-    """Associate only the winning Services with their exact output span and label."""
+    """Associate only the winning Service Rules with their exact output span and label."""
     active = defaultdict(set)
     for item in answer['result']['predictions']:
         for hit in item['active_matches']:
@@ -115,13 +115,14 @@ def reasoning_report(directory, result):
             for entry in row['requests']:
                 print('\nRequest: ' + entry['request'], file=stream)
                 for service in entry['services'] or ['None']:
-                    print('Service: ' + service, file=stream)
+                    print('Service Rule: ' + service, file=stream)
 
 
 def run_snips_reasoning(task=None, learning_run=None, sentences=None, output=None, *, debug=False, data='denoised'):
     started = time.perf_counter()
     logging.getLogger('stanza').setLevel(logging.WARNING)
     from reasoning_stage.Reasoning_entry import debug_details, reason_model_dataset
+    from nlp_module.NLP_stanza_toolkit import require_stanza
     root = (output or OUTPUT_ROOT).resolve()
     directory, model = select_snips_run(task, learning_run, root, data=data)
     task=model['task']
@@ -141,11 +142,13 @@ def run_snips_reasoning(task=None, learning_run=None, sentences=None, output=Non
     if schema_roc(model['resources']['schema']) is None:
         raise ValueError('Reasoning requires a model with a SNIPS ROC')
     print(f"Reasoning Stage (Model Checking) | {task} | {len(rows):,} utterances | "
-          f"{len(model['resources']['rules']):,} Services", flush=True)
+          f"{len(model['resources']['rules']):,} Service Rules", flush=True)
     print('  (1) NLP Module -> (2) Identify Candidate Entities')
     print('  (3a) Grammaticality Check -> (3b) NE-Constituent Compliance Check')
     print('  BIO tagging, DA -> (4) NLP Module (UD) -> (5) Dependency Conversion')
-    print('  Requests + Services -> (6) Matching', flush=True)
+    print('  Requests + Service Rules -> (6) Matching', flush=True)
+    # Import Stanza once before NER and UD can race on its submodule locks.
+    require_stanza()
     decoder=reasoning_decoder_for(model['resources']['schema'])
     progress = Progress()
     completed = 0

@@ -1,14 +1,12 @@
-"""(4) Dependency Discovery — score Cat paths, then expand them into Concept Services."""
+"""(4) Dependency Discovery — collect Cat paths and expand them into Concept Services."""
 
 from __future__ import annotations
-from collections import Counter, defaultdict
+from collections import defaultdict
 from copy import deepcopy
-from fractions import Fraction
 from functools import lru_cache
 import hashlib
 from itertools import product
 import json
-from math import isclose, isfinite, sqrt
 from typing import NamedTuple
 import unicodedata
 
@@ -20,7 +18,6 @@ from learning_stage.concept_identification import (
 )
 from nlp_module.NLP_stanza_toolkit import allows_span, surface_tokens
 from nlp_module.universal_dependency import labeled_basic_edges
-from rule_set_optimization.remove_hallucination_rules import static_value
 
 
 PREPARED_PROTOCOL = "kal2-prepared-task-dd-v26-cat"
@@ -51,7 +48,7 @@ def _template_index(templates, condition_count):
 
 def _frame_patterns(frame, condition_count, templates):
     if templates is None:
-        yield from dependency_patterns(frame, condition_count=condition_count, for_rules=True)
+        yield from dependency_patterns(frame, condition_count=condition_count)
         if condition_count in (None, 0):
             yield ()  # Independent rules have a centre but no dependency edges.
         return
@@ -774,23 +771,6 @@ def same_path(deps, paths):
     return True
 
 
-def bound_path_occurrences(deps, paths):
-    """Count each physical path once, even when repeated in the same tree."""
-    raw, = deps
-    if raw not in paths:
-        raise ValueError('DD occurrence counting requires saved token paths')
-    depth = json.loads(raw)['depth']
-    seen = set()
-    for path in paths[raw]:
-        if (len(path) != depth + 1 or len(set(path)) != len(path)
-                or any(type(i) is not int or i < 0 for i in path)):
-            raise ValueError('Invalid physical DD token path')
-        tokens = tuple(path)
-        if tokens not in seen:
-            seen.add(tokens)
-            yield (tokens,)
-
-
 def _rule_dep_allowed(atom):
     """Apply the existing relation cut-offs to one complete path."""
     relation = atom['relation']
@@ -813,7 +793,7 @@ def _rule_dep_allowed(atom):
     return True
 
 
-def dependency_patterns(frame, condition_count=None, *, for_rules=False):
+def dependency_patterns(frame, condition_count=None):
     """One complete path per R, with one feature for each edge on it."""
     if condition_count == 0:
         return
@@ -821,7 +801,7 @@ def dependency_patterns(frame, condition_count=None, *, for_rules=False):
     for raw, atom in sorted(_parsed_atoms(frame['deps']).items()):
         if condition_count is not None and atom['depth'] != condition_count:
             continue
-        if for_rules and not _rule_dep_allowed(atom):
+        if not _rule_dep_allowed(atom):
             continue
         if atom['depth'] == 1 or same_path((raw,), paths):
             yield (raw,)
@@ -859,240 +839,6 @@ def iter_observation_frames(observation):
         yield from iter_frame_variants(frame)
 
 
-@lru_cache(maxsize=32768)
-def conservative_probability(u, d):
-    """Smoothed positive share minus 1.65 posterior standard deviations (before normalization)."""
-    if not isfinite(u + d) or u < 0 or d < 0 or u + d == 0:
-        raise ValueError('DD probability needs nonnegative weighted counts and stats')
-    a, b = u + 1, d + 1
-    total = a + b
-    value = a / total - 1.65 * sqrt(a * b / (total**2 * (total + 1)))
-    return Fraction(str(value))
-
-
-def normalize_rule_score(raw, lower, upper):
-    """Keep tied candidates when this task has no score spread."""
-    return (raw - lower) / (upper - lower) if upper != lower else Fraction(1)
-
-
-@lru_cache(maxsize=16384)
-def _depth_signature(outcome):
-    # Endpoint order is canonical. A(1),B(2) is not A(2),B(1).
-    return '/'.join(str(atom['depth']) for atom in json.loads(outcome))
-
-
-def empty_family():
-    # Per outcome: [actual paths, supporting units]. Per shape: [all paths, eligible units].
-    return {'outcomes': {}, 'totals': {}}
-
-
-def _add_counts(table, item, paths, units):
-    row = table.setdefault(item, [0,0])
-    row[0] += paths
-    row[1] += units
-
-
-def add_tree(family, counts, weight):
-    """Each distinct physical path contributes its tree's normalized weight."""
-    totals = Counter()
-    for o,n in counts.items():
-        totals[_depth_signature(o)] += n
-    for shape, n in totals.items():
-        _add_counts(family['totals'], shape, n * weight, 1)
-    for o, n in counts.items():
-        _add_counts(family['outcomes'], o, n * weight, 1)
-
-
-def _add_family(dst, src, *, one_sentence=False):
-    for field in ('totals', 'outcomes'):
-        for item,(paths,units) in src[field].items():
-            _add_counts(dst[field],item,paths,1 if one_sentence else units)
-
-
-def merge_task_counts(dst, src):
-    for g,family in src.items():
-        if g in dst:
-            _add_family(dst[g],family)
-        else:
-            dst[g] = family
-
-
-def semantic_pattern(frame, kind, deps):
-    """X is the label (Cat); Y is a WORD, MWE or another label (Cat)."""
-    base = frame.get('base', {})
-    center = (frame.get('source_set') or frame.get('profile_name')
-              or (base.get('value') if base.get('kind') == 'SET' else None))
-    if not isinstance(center, str) or not center:
-        raise ValueError('DD requires the complete source Set identity, not its Concept')
-    validate_atoms(deps)
-    return dict(kind=kind, base=dict(kind='SET', value=center), deps=sorted(deps))
-
-
-def rule_pattern(rule):
-    return semantic_pattern(dict(base=rule['base'], source_set=rule.get('source_set'),
-                                 profile_name=rule.get('source_profile')),
-                            rule['target_kind'], rule['deps'])
-
-
-def dependency_endpoint(atom):
-    """The intermediate word belongs to r, not to a second endpoint y."""
-    return dict(kind=atom['kind'], value=atom['value'])
-
-
-def distribution_key(pattern):
-    """Fixed Set and lexical endpoints; outcomes retain the complete paths."""
-    scope = 'root'
-    if (pattern['base'].get('kind') != 'SET' or
-            not isinstance(pattern['base'].get('value'), str) or not pattern['base']['value']):
-        raise ValueError('DD centre must be a complete Set, not a Concept')
-    if not complete_pattern(pattern['deps']):
-        raise ValueError('DD multi-hop conditions must include their bound intermediate node')
-    atoms = []
-    for raw in pattern['deps']:
-        atom = json.loads(raw)
-        if not valid_atom_relation(atom):
-            raise ValueError('DD requires the complete named path; rebuild old depth-only stats')
-        if atom['kind'] not in ('SET', 'WORD', 'MWE'):
-            raise ValueError('DD needs Cat endpoints before Concept expansion')
-        endpoint = key(dependency_endpoint(atom))
-        outcome = {k: atom[k] for k in ('depth', 'direction', 'relation', 'parent', 'via') if k in atom}
-        atoms.append((endpoint, key(outcome)))
-    atoms.sort()
-    return key([scope, pattern['base'], [a for a, _ in atoms]]), key([json.loads(i) for _, i in atoms])
-
-
-class DistributionBuilder:
-    def __init__(self):
-        self.witnesses = defaultdict(set)
-
-    def add_frame(self, dataset_index, tree_ids, frame, kind, *, center_span=None):
-        # Count the physical path once per observable endpoint and outcome.
-        for deps in dependency_patterns(frame):
-            projected = semantic_pattern(frame, kind, deps)
-            group, outcome = distribution_key(projected)
-            for paths in bound_path_occurrences(deps, frame.get('paths', frame.get('dependency_paths', {}))):
-                if center_span is None:
-                    raise ValueError('DD occurrence counting requires the actual centre text span')
-                self.witnesses[group, outcome].update(
-                    (dataset_index, t, tuple(center_span), (), paths) for t in tree_ids)
-
-    def groups(self, weights_by_index):
-        by_group = defaultdict(list)
-        for (g,o), ws in self.witnesses.items():
-            by_group[g].append((o,ws))
-        groups = {}
-        for g,entries in by_group.items():
-            by_sentence = defaultdict(lambda:defaultdict(Counter))
-            for o,ws in entries:
-                for witness in ws:
-                    by_sentence[witness[0]][witness[1]][o] += 1
-            group = empty_family()
-            for index, trees in by_sentence.items():
-                sentence = empty_family()
-                weights = weights_by_index[index]
-                for tree_id in sorted(trees):
-                    add_tree(sentence, trees[tree_id], weights[tree_id])
-                _add_family(group,sentence,one_sentence=True)
-            groups[g] = group
-        return groups
-
-
-def _training_counts(observations, weights_by_index):
-    # Deduplicate within each tree before pooling the counts across sentences.
-    by_sentence = defaultdict(list)
-    for ob in observations:
-        by_sentence[ob['dataset_index']].append(ob)
-    groups = {}
-    for index in sorted(by_sentence):
-        builder = DistributionBuilder()
-        for ob in by_sentence[index]:
-            for frame in ob['frames']:
-                enriched = dict(frame, source_set=ob.get('set_name', ob['target']))
-                builder.add_frame(index, frame['trees'], enriched, ob['target_kind'],
-                                  center_span=ob['char_span'])
-        merge_task_counts(groups, builder.groups(weights_by_index))
-        builder.witnesses.clear()
-        del builder
-    return groups
-
-
-def training_distribution(observations, weights_by_index):
-    """One Task-wide Cat distribution, shared by every ROC projection."""
-    return dict(protocol=DD_PROBABILITY_PROTOCOL, origin='training_task', counting=COUNTING,
-                groups=_training_counts(observations, weights_by_index),
-                observations_sha256=digest([digest(observations), weights_by_index]))
-
-
-def validate_distribution(table):
-    static_value('validated_dd_distribution', (table,), (), lambda: _validate_distribution(table))
-    return table
-
-
-def _validate_distribution(table):
-    # Previously published unscored Services remain usable for blind Reasoning.
-    if (isinstance(table, dict) and table.get('origin') == 'unscored'
-            and table.get('protocol') == 'same-depth-task-topk-weighted-paths-conservative-v30'
-            and table.get('groups') == {}):
-        return True
-    if (not isinstance(table, dict) or table.get('protocol') != DD_PROBABILITY_PROTOCOL or
-            not isinstance(table.get('groups'), dict)):
-        raise ValueError('Missing/stale DD distribution; rebuild from original Task trees')
-    for group, outcomes in table['groups'].items():
-        scope, base, endpoints = json.loads(group)
-        if (scope not in ('root', 'leaf') or base.get('kind') != 'SET'
-                or not base.get('value') or not 1 <= len(endpoints) <= 2):
-            raise ValueError('Stale DD Set/endpoint family; rebuild from original Task trees')
-        for endpoint in endpoints:
-            atom = json.loads(endpoint)
-            if atom.get('kind') == 'CON' or not valid_endpoint(atom) or set(atom) != {'kind', 'value'}:
-                raise ValueError('Invalid DD endpoint identity')
-        if not outcomes.get('outcomes') or not outcomes.get('totals'):
-            raise ValueError('Missing grouped DD paths; regenerate from original trees')
-        audit = Counter()
-        for o,(paths,support) in outcomes['outcomes'].items():
-            shape = _depth_signature(o)
-            if not (paths > 0 and 0 < support <= outcomes['totals'][shape][1]):
-                raise ValueError('Invalid DD path support count')
-            audit[shape] += paths
-        if (audit.keys() != outcomes['totals'].keys() or
-                any(not isclose(audit[s], n, rel_tol=1e-12) or units <= 0
-                    for s, (n, units) in outcomes['totals'].items())):
-            raise ValueError('Inconsistent DD totals for the hop family')
-    return True
-
-
-def rule_stats(pattern, table):
-    """Count matching paths (u) and other paths of the same depth and endpoints (d)."""
-    if not pattern['deps']:
-        return dict(u=None, d=None, probability_kind=SELF_KIND, scope='self')
-    group, outcome = distribution_key(pattern)
-    outcomes = table['groups'].get(group)
-    if not outcomes or outcome not in outcomes['outcomes']:
-        raise ValueError('Generated DD rule has no Task witness')
-    u, support = outcomes['outcomes'][outcome]
-    total, eligible = outcomes['totals'][_depth_signature(outcome)]
-    return dict(u=u, d=max(0.0, total - u), probability_kind=DD_PROBABILITY_PROTOCOL,
-                unit='weighted_bound_path', support_unit='sentence',
-                supporting_units=support, eligible_units=eligible,
-                scope='task', group=group, outcome=outcome)
-
-
-def score_rules(rules, table):
-    """Fit one range to the task's dependency Cat rules before filtering or ROC expansion."""
-    validate_distribution(table)
-    records = {rid: rule_stats(rule_pattern(r), table) for rid, r in rules.items()}
-    raw = {rid: conservative_probability(row['u'], row['d'])
-           for rid, row in records.items() if row['u'] is not None}
-    scores = dict.fromkeys(rules, Fraction(1))
-    if raw:
-        lower, upper = min(raw.values()), max(raw.values())
-        for rid, value in raw.items():
-            scores[rid] = normalize_rule_score(value, lower, upper)
-    for rid, score in scores.items():
-        records[rid]['fraction'] = str(score)
-    return scores, records
-
-
 class DependencyMetadata(NamedTuple):
     kind: str
     depth: int
@@ -1124,9 +870,6 @@ def sf_feature_count(deps):
     return dependency_metadata(raw if isinstance(raw, str) else json.dumps(raw)).depth
 
 
-DD_PROBABILITY_PROTOCOL = 'same-depth-task-cat-topk-weighted-paths-conservative-v31'
-SELF_KIND = 'self_dependency_fixed_prior_not_DD'
-COUNTING = 'distinct-bound-paths-topk-softmax-sentence-support-v3'
 _cached_dependency = lru_cache(maxsize=4096)(_decode_dependency)
 
 
@@ -1154,23 +897,13 @@ def concept_views(rule, features):
         yield view
 
 
-def generate_candidates(payload, minimum, prepared_sha, *, weights_by_index):
-    """Count and gate each Cat rule once. Only surviving rules become Concept Services."""
+def generate_candidates(payload, prepared_sha):
+    """Expand every observed Cat rule allowed by the dependency constraints."""
     observations = payload['observations']
     cats = _generate_patterns(observations, payload['schema'])
-    total = len(cats)
-    table = training_distribution(observations, weights_by_index)
-    scores, stats = score_rules(cats, table)
-    for cat_id, score in scores.items():
-        if score < minimum:
-            del cats[cat_id]
-        else:
-            cats[cat_id].update(probability=stats[cat_id]['fraction'],
-                                probability_stats=stats[cat_id])
-    del scores, stats
-
     for rule in cats.values():
-        rule['source_pattern'] = rule_pattern(rule)
+        rule['source_pattern'] = dict(kind=rule['target_kind'], deps=rule['deps'],
+                                      base=dict(kind='SET', value=rule['base']['value']))
 
     rules, recognition = {}, {}
     for phase, channel in enumerate(('NER', 'POS'), 1):
@@ -1184,8 +917,7 @@ def generate_candidates(payload, minimum, prepared_sha, *, weights_by_index):
             for view in concept_views(rule, features):
                 if channel == 'POS' and not uses_pos(view):
                     continue
-                # Two different Y labels may project to the same NE. Retain their
-                # separate scores, source trees and providers for Model Checking.
+                # Distinct Cat providers may project to the same NE. Keep both for MC.
                 identity = rid(view['base'], view['deps'], cat_id, rule['target_kind'])
                 name = f'S{phase}:{identity}'
                 service = dict(rule, original_rule_id=cat_id, service_id=name,
@@ -1195,6 +927,5 @@ def generate_candidates(payload, minimum, prepared_sha, *, weights_by_index):
                 rules[name] = service
 
     provenance = dict(matching_protocol=PIPELINE_PROTOCOL, prepared_input_sha256=prepared_sha,
-                      observations_sha256=table['observations_sha256'])
-    return dict(rules=rules, recognition=recognition, distribution=table, provenance=provenance,
-                cat_rule_count=total, below_R=total - len(cats))
+                      observations_sha256=digest(observations))
+    return dict(rules=rules, recognition=recognition, provenance=provenance, cat_rule_count=len(cats))

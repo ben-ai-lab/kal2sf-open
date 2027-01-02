@@ -577,10 +577,9 @@ def channel_resources(resources, channel):
     arbitration = resources.get('output_arbitration')
     def build():
         return dict(graph_inputs, rules=rules, output_arbitration=arbitration,
-            services=seal_sf_services(rules, schema, provenance=pack['provenance'],
-                dd_distribution=pack['dd_distribution']))
+            services=seal_sf_services(rules, schema, provenance=pack['provenance']))
     return static_value('matching_channel_resources',
-        (schema, recognition, *endpoints, pack['provenance'], pack['dd_distribution'], *rules.values()),
+        (schema, recognition, *endpoints, pack['provenance'], *rules.values()),
         (channel['index'], arbitration, graph_inputs.get('boundary_task'), tuple(rules)), build)
 
 
@@ -613,7 +612,7 @@ def matching_channels():
 def complete_matching_session(resources):
     """Validate the model once and share its rule indexes across sentences."""
     with static_matching_cache():
-        share_static_inputs(resources['services']['dd_distribution'], resources['schema'], resources['recognition'])
+        share_static_inputs(resources['schema'], resources['recognition'])
         validate_resources(resources)
         original = None if runtime_trusted() else shared_digest(resources)
         phases = matching_channels()

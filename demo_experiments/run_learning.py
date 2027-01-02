@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Run Learning for one SNIPS task."""
 
-from fractions import Fraction
 from pathlib import Path
 import json
 import sys
@@ -67,11 +66,11 @@ class Progress:
         elif stage == 'task_source_prepare':
             self.update(f"(4) Dependency Discovery ({event['channel']})", event['processed'], event['total'])
         elif stage == 'cover_generate':
-            print('Generating candidate Services', flush=True)
+            print('Generating candidate Service Rules', flush=True)
         elif stage == 'cover_generated':
-            print(f"(5) Ruleset Optimisation (Model Checking) | {event['count']:,} candidate Services", flush=True)
+            print(f"(5) Ruleset Optimisation (Model Checking) | {event['count']:,} candidate Service Rules", flush=True)
         elif stage == 'cover_root':
-            self.update('Matching Requests (S) against Services (R)', event['processed'], event['total'])
+            self.update('Matching Requests (S) against Service Rules (R)', event['processed'], event['total'])
         elif stage == 'cover_select':
             print('  Removing conflicts and contradictions', flush=True)
         elif stage == 'cover_verify':
@@ -179,15 +178,14 @@ def snips_learning_task(task, count, workers, parent, *, data='denoised'):
         parser_config=config, progress=Progress().learning)
     learning_seconds = time.perf_counter()-start_learning
     summary = result['summary']
-    dd_counts = dict(cat_services=summary['cat_rule_count'], below_threshold=summary['below_R'],
-                     concept_services=len(result['rules']))
+    dd_counts = dict(cat_services=summary['cat_rule_count'], concept_services=len(result['rules']))
     publish_learning(destination, work, result, roc=concepts['roc'], training_data=data, requested=len(rows), dd=dd_counts,
                      participating=len(payload['training_rows']), concept_fit_sentences=entry['sentences'],
                      learning_seconds=learning_seconds, total_seconds=time.perf_counter()-started)
     final = summary['final']
     loss = final['loss_components']
     retained = len(result['candidate_resources']['rules'])
-    print(f"Learning complete in {elapsed(started)} | {retained:,} of {len(result['rules']):,} Services retained")
+    print(f"Learning complete in {elapsed(started)} | {retained:,} of {len(result['rules']):,} Service Rules retained")
     print(f"Loss={final['L']} "
           f"(omission {loss['omission']}, conflict {loss['conflict']}, contradiction {loss['contradiction']})")
     if not result['summary']['eligible_Rstar']:
@@ -235,37 +233,26 @@ def service_text(service):
 
 
 def service_entries(services):
-    """The ordered Service list shared by the report writer and model check."""
-    ordered = []
+    """The ordered Service Rule list shared by the report writer and model check."""
+    entries = []
     for service in services.values():
-        confidence = None
-        if 'probability' in service:
-            confidence = float(Fraction(service['probability']))
-        ordered.append((service['target'], service['condition_count'], service_text(service), confidence))
-    selected = []
-    for _, _, expression, confidence in sorted(ordered):
-        entry = dict(service=expression)
-        if confidence is not None:
-            entry['confidence'] = confidence
-        selected.append(entry)
-    return selected
+        entries.append((service['target'], service['condition_count'], service_text(service)))
+    return [dict(service=expression) for _, _, expression in sorted(entries)]
 
 
 def learning_report(directory, summary, services):
-    """One Service per line; keep numeric confidence in the JSON report."""
+    """One Service Rule per line, in the same order as the JSON report."""
     selected = service_entries(services)
     with (directory/'services.txt').open('w', encoding='utf-8') as stream:
         for entry in selected:
-            print('Service: ' + entry['service'], file=stream)
+            print('Service Rule: ' + entry['service'], file=stream)
     write_json(directory/'learning_result.json', dict(summary, retained_services=len(selected), services=selected))
 
 
 def publish_learning(destination, work, result, *, roc, **statistics):
     from shutil import copyfile
     task, summary = result['task'], result['summary']
-    parameters = dict(summary['hyperparameters'], native_outside_top_k=NER_TOP_K,
-                      ner_score_diff_threshold=NER_SCORE_DIFF_THRESHOLD)
-    parameters['min_service_confidence'] = float(Fraction(parameters.pop('min_rule_confidence')))
+    parameters = dict(native_outside_top_k=NER_TOP_K, ner_score_diff_threshold=NER_SCORE_DIFF_THRESHOLD)
     final = summary['final']
     report = dict(task=task, **statistics, parameters=parameters,
                   final=dict(L=final['L'], loss_components=final['loss_components']),
@@ -322,7 +309,7 @@ def main(argv=None):
     add_data_flags(parser)
     parser.add_argument('--task', type=parse_task,
                         help=f"Task name or number (default: {DEFAULT_TASK}). Tasks: {', '.join(TASKS)}.")
-    parser.add_argument('--sentences', type=int, metavar='N', help='Fit non-preset MAX and learn Services on the first N sentences (default: all).')
+    parser.add_argument('--sentences', type=int, metavar='N', help='Fit non-preset MAX and learn Service Rules on the first N sentences (default: all).')
     parser.add_argument('--workers', type=int, default=WORKERS, help='DD and Model Checking processes (default: automatic).')
     parser.add_argument('--output', type=Path, help='Output root (default: tmp/output). Each completed run replaces the previous results for the same task and mode.')
     parser.add_argument('--check-inputs', action='store_true',

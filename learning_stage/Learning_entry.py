@@ -1,5 +1,4 @@
 """Learning: SNIPS inputs, MWE and syntax details, Concept identification, R discovery, MC and RSO."""
-from fractions import Fraction
 from pathlib import Path
 import gzip
 import json
@@ -16,7 +15,6 @@ from learning_stage.dependency_discovery import (
     GENERATION_PROTOCOL, PREPARED_PROTOCOL, PROTOCOL, _init_preparation_worker,
     discover_observations, generate_candidates,
 )
-from learning_stage.learning_settings import MIN_RULE_CONFIDENCE
 from nlp_module.NLP_stanza_toolkit import project_sentence_row
 from nlp_module.NLP_entry import IndexedSentenceData
 from learning_stage.invoke_RSO import POLICY, ruleset_optimisation
@@ -309,41 +307,34 @@ def _check_learning_inputs(payload, syntax, ner):
 
 
 def learn_sf_prepared(payload, syntax_by_index, *, ner_by_index=None, progress=None,
-                      incremental=True, min_rule_confidence=None,
-                      workers=1, blind_syntax_by_index=None, parser_config=None):
+                      incremental=True, workers=1, blind_syntax_by_index=None, parser_config=None):
     """Keep rules with correct hits and no undefended errors; verify with a fresh MC."""
     if workers is not None and (type(workers) is not int or workers < 1):
         raise ValueError('workers must be a positive integer')
-    if min_rule_confidence is None:
-        min_rule_confidence = MIN_RULE_CONFIDENCE
     from rule_set_optimization.remove_hallucination_rules import static_matching_cache
 
     _check_learning_inputs(payload, syntax_by_index, ner_by_index)
     with static_matching_cache(enabled=incremental, trusted=True):
         return learn_cover(payload, syntax_by_index, ner_by_index=ner_by_index, progress=progress,
-            min_rule_confidence=min_rule_confidence, workers=workers, blind_syntax_by_index=blind_syntax_by_index,
+            workers=workers, blind_syntax_by_index=blind_syntax_by_index,
             parser_config=parser_config)
 
 
-def learn_cover(payload, syntax, *, ner_by_index, workers, progress, min_rule_confidence,
+def learn_cover(payload, syntax, *, ner_by_index, workers, progress,
                 blind_syntax_by_index=None, parser_config=None):
     from nlp_module.NLP_stanza_toolkit import backend_identity, strip_terminal_punctuation
     from nlp_module.named_entity_recognition import schema_roc, prepared_training_ne
-    from nlp_module.universal_dependency import tree_weights
 
     rows = payload['training_rows']
-    minimum = Fraction(str(min_rule_confidence))
-    if not 0 <= minimum <= 1:
-        raise ValueError('Minimum rule confidence must be in [0, 1]')
     sha = digest(payload)
     identity = backend_identity()
     if any(strip_terminal_punctuation(row['text']) != row['text'] for row in rows):
         raise ValueError('Training data still contains terminal punctuation; regenerate it before RSO')
-    weights_by_index = {}
     for row in rows:
-        i = row['dataset_index']
-        src = syntax[i]
-        weights_by_index[i] = tree_weights(src['trees'])
+        src = syntax[row['dataset_index']]
+        trees = src['trees']
+        if not trees or len({tree['tree_id'] for tree in trees}) != len(trees):
+            raise ValueError('Expected distinct dependency tree IDs per training sentence')
         if src['diagnostics'].get('parser_identity') != identity:
             raise ValueError('Source CT is not current Stanza DA; regenerate the training syntax and Concept cache')
 
@@ -354,8 +345,8 @@ def learn_cover(payload, syntax, *, ner_by_index, workers, progress, min_rule_co
 
     if progress:
         progress(dict(stage='cover_generate'))
-    candidates = generate_candidates(payload, minimum, sha, weights_by_index=weights_by_index)
-    rules, rejected = candidates['rules'], candidates['below_R']
+    candidates = generate_candidates(payload, sha)
+    rules = candidates['rules']
     if progress:
         progress(dict(stage='cover_generated', count=len(rules)))
     final, ids, state, traces, reference_slot_count = ruleset_optimisation(
@@ -367,7 +358,6 @@ def learn_cover(payload, syntax, *, ner_by_index, workers, progress, min_rule_co
     metrics = two_stage_metrics(state)
     eligible = state['L'] == 0
     resources = final if eligible else None
-    parameters = dict(min_rule_confidence=str(minimum))
     policy = 'independent-native-all-training-sentences'
     if ne_audit is not None:
         policy = 'all-training-sentences-r-trees-local-bio-da-native-outside-strict-span-v6'
@@ -375,7 +365,7 @@ def learn_cover(payload, syntax, *, ner_by_index, workers, progress, min_rule_co
     model = dict(
         protocol=MODEL_PROTOCOL, task=payload['task'], status='available' if eligible else 'no_rstar',
         rso_policy=POLICY, resources=resources, resources_sha256=digest(resources),
-        hyperparameters=parameters, learning_input_sha256=sha, discovery_protocol=PIPELINE_PROTOCOL,
+        learning_input_sha256=sha, discovery_protocol=PIPELINE_PROTOCOL,
         mc_protocol=PIPELINE_PROTOCOL, sf_protocol=PROTOCOL, loss_order=list(LOSS_ORDER),
         optimization_order=list(OPTIMIZATION_ORDER), final_metrics=metrics,
         terminal_metrics=state['terminal_metrics'], mc_loss_policy=LOSS_POLICY,
@@ -384,8 +374,8 @@ def learn_cover(payload, syntax, *, ner_by_index, workers, progress, min_rule_co
 
     summary = dict(
         status='complete' if eligible else 'complete_with_omissions', eligible_Rstar=eligible,
-        rso_policy=POLICY, hyperparameters=parameters, final=metrics, terminal_metrics=state['terminal_metrics'],
-        selected_ids=sorted(ids), cat_rule_count=candidates['cat_rule_count'], below_R=rejected,
+        rso_policy=POLICY, final=metrics, terminal_metrics=state['terminal_metrics'],
+        selected_ids=sorted(ids), cat_rule_count=candidates['cat_rule_count'],
         evaluations=1, optimization_groups=traces)
     if ne_audit is not None:
         summary.update(training_mc_ne=ne_audit, training_tree_source='same_prepared_syntax_as_R',

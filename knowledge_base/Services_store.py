@@ -202,14 +202,14 @@ def compile_sf_knowledge(schema, observations, training_rows, *, mwe_inventory=N
                     observations_sha256=digest(observations), schema_sha256=digest(schema)))
 
 
-def seal_sf_services(rules, schema, *, provenance, dd_distribution):
-    """Bind completed R to its schema and training details without rescoring."""
+def seal_sf_services(rules, schema, *, provenance):
+    """Bind completed R to its schema and training details."""
     from learning_stage.concept_identification import STRUCTURE_PROTOCOL
     from rule_set_optimization.remove_hallucination_rules import frozen_digest, shared_digest, static_value
 
     services = dict(protocol=SF_SERVICE_PROTOCOL, structure_protocol=STRUCTURE_PROTOCOL,
                     rules_sha256=frozen_digest(rules), schema_sha256=frozen_digest(schema),
-                    provenance=provenance, dd_distribution=dd_distribution)
+                    provenance=provenance)
     services['sha256'] = shared_digest(services)
     # Newly computed hashes need no second pass. Loaded packs are verified on read.
     resources = dict(rules=rules, schema=schema, services=services)

@@ -1,18 +1,6 @@
 """(4) NLP Module (UD) — Universal Dependencies for constrained BIOs, R and S."""
 import heapq
-from math import exp, fsum, isfinite
 from typing import Any, Mapping, Sequence
-
-
-def tree_weights(trees):
-    """Normalize the native scores over this sentence's distinct legal Top-K trees."""
-    scores = {tree['tree_id']: tree['parse_score'] for tree in trees}
-    if not scores or len(scores) != len(trees) or not all(map(isfinite, scores.values())):
-        raise ValueError('Expected distinct tree IDs with finite parse scores')
-    best = max(scores.values())
-    weights = {i: exp(score - best) for i, score in scores.items()}
-    total = fsum(weights.values())
-    return {i: w / total for i, w in weights.items()}
 
 
 def dependency_edges(
