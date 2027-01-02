@@ -21,7 +21,7 @@ from nlp_module.universal_dependency import labeled_basic_edges
 
 
 PREPARED_PROTOCOL = "kal2-prepared-task-dd-v26-cat"
-GENERATION_PROTOCOL = 'sf-basic-paths-no-of-v26-cat-before-roc'
+GENERATION_PROTOCOL = 'sf-basic-paths-cod-cat-before-roc'
 MAX_GENERATION_DEPTH = 2
 FEATURE_LAYERS = tuple(range(MAX_GENERATION_DEPTH + 1))
 PROTOCOL = 'basic-ud-phrase-heads-features-per-hop-v43'
@@ -559,15 +559,12 @@ def lexical_paths(bound, parents, children, words, *, governors, pos, mwes, endp
 
 def geometry(bound, parents, children, words, *, governors, pos, mwes, with_lexicon=False,
              unique_paths=False, concepts=None):
-    """One dependency/path bank, independent of all centre type alternatives.
-
-    Retain original path multiplicity for archived R equivalence; blind edge
-    adapters may deduplicate their path lists as before. DD still deduplicates
-    actual bound occurrences, not merely dependency strings.
-    """
+    """Apply the same dependency constraints to DD and DC before indexing paths."""
     paths, lexicon = defaultdict(list), defaultdict(set)
     for atom, path, _ in lexical_paths(bound, parents, children, words,
                                       governors=governors, pos=pos, mwes=mwes, concepts=concepts):
+        if not _rule_dep_allowed(atom):
+            continue
         raw = key(atom)
         if not unique_paths or path not in paths[raw]:
             paths[raw].append(path)
@@ -604,8 +601,8 @@ def adjacency(edges, token_count=None, *, exclude_for_rules=None):
 
 
 def rule_adjacency(edges, words=None, pos=None):
-    """The rule graph omits punctuation and standalone 'of'; syntax validation still uses the full graph."""
-    excluded = {i for i, word in enumerate(words or ()) if word.casefold() == 'of' or _punct_surface(word)}
+    """Exclude punctuation from dependency paths without modifying the syntax tree."""
+    excluded = {i for i, word in enumerate(words or ()) if _punct_surface(word)}
     excluded.update(i for i, tag in enumerate(pos or ())
                  if tag in {'PUNCT', '.', ',', ':', '``', "''", '-LRB-', '-RRB-', 'HYPH', 'NFP'})
     tokens = words if words is not None else pos
@@ -787,8 +784,9 @@ def _rule_dep_allowed(atom):
         relation = name.partition(':')[0]
         if relation in ('det', 'punct'):
             return False
-        if atom['depth'] == 2 and (relation == 'obj' or
-                (index == 0 and direction == 'child' and relation == 'case')):
+        # An inclusive cut-off can end a path, but cannot lead to another edge.
+        stops_here = relation == 'obj' or (direction == 'child' and relation == 'case')
+        if stops_here and index + 1 < atom['depth']:
             return False
     return True
 

@@ -182,13 +182,6 @@ def constituent_nodes(root):
     return (nodes, words, tags)
 
 
-def _proper_head(node):
-    for child in reversed(node['children']):
-        if child['cat'] in {'NN', 'NNS', 'NNP', 'NNPS', 'NX', 'POS', 'JJR'}:
-            return child['cat'] in {'NNP', 'NNPS'}
-    return next((_proper_head(c) for c in node['children'] if c['cat'] in {'NP', 'NML'}), False)
-
-
 _PHRASES = {'NP', 'ADJP', 'ADVP', 'QP', 'WHNP', 'WHADJP', 'WHADVP'}
 
 
@@ -206,7 +199,5 @@ def index_constituents(spans, trees, pool):
             p = spans[node['start']][0], spans[node['end'] - 1][1]
             if p in pool:
                 tags[p].add(node['cat'])
-                if node['cat'] == 'NP' and _proper_head(node):
-                    tags[p].add('NP:proper')
         analyses.append((nodes, tags))
     return analyses

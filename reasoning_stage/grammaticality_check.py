@@ -31,8 +31,7 @@ COPULAS = {
     """.split()),
 }
 
-# First match wins. SVC checks the copula before SVO; SVOO records the
-# shared NP NP shape once, without inferring the second NP's semantic role.
+# A copula with an NP complement takes precedence over SVO.
 _OBJECT = {'NP', *_CLAUSES}
 PREDICATE_FRAMES = {
     'SV':   (),
@@ -46,11 +45,6 @@ PREDICATE_FRAMES = {
 def _parts(node):
     """Only phrase/clause children; preterminal labels are never consulted."""
     return [c for c in node['children'] if c['children']]
-
-
-def _time_np(node, times):
-    return node['cat'] == 'NP' and (
-        'TMP' in node['functions'] or (node['start'], node['end']) in times)
 
 
 def _subjectless(node):
@@ -112,13 +106,13 @@ def _predicate(node, parts, front, main):
     return None
 
 
-def _frames(predicate, parts, front, times):
+def _frames(predicate, parts, front):
     """The normalized predicate already supplies SV. Match its remaining slots."""
     slots = []
     adv = front == 'WHADVP'
     for item in parts:
         cat = item['cat']
-        if cat in {'PP', 'ADVP'} or _time_np(item, times):
+        if cat in {'PP', 'ADVP'} or (cat == 'NP' and 'TMP' in item['functions']):
             adv |= cat == 'ADVP'
             continue
         if cat in _CLAUSES:
@@ -135,6 +129,9 @@ def _frames(predicate, parts, front, times):
 
     if not slots and adv:
         slots.append('ADVP')
+    if slots == ['NP', 'NP']:
+        # Constituency alone cannot distinguish an object from a complement here.
+        return ('SVOO', 'SVOC')
     for name, frame in PREDICATE_FRAMES.items():
         if len(slots) != len(frame) or not all(cat in allowed for cat, allowed in zip(slots, frame)):
             continue
@@ -146,7 +143,7 @@ def _frames(predicate, parts, front, times):
     return ()
 
 
-def clause_frames(nodes, *, times=(), trace=None):
+def clause_frames(nodes, *, trace=None):
     """Match locally first. An unmatched embedded clause invalidates its parent."""
     def match(node, main=False):
         parts = _parts(node)
@@ -169,7 +166,7 @@ def clause_frames(nodes, *, times=(), trace=None):
             parts = _parts(node)
 
         predicate = _predicate(node, parts, front, main)
-        frames = _frames(*predicate, times) if predicate is not None else ()
+        frames = _frames(*predicate) if predicate is not None else ()
         if trace is not None:
             trace.append((node['start'], node['end'], frames))
         if not frames:
@@ -193,10 +190,6 @@ def _token_ranges(spans, ranges):
     return {(a, b): (starts[a], ends[b]) for a, b in ranges if a in starts and b in ends and a < b}
 
 
-def time_tokens(spans, times):
-    return set(_token_ranges(spans, times).values())
-
-
 def _without_span(node, start, end):
     """Copy only affected paths. Preserve all outside nodes and original token indices."""
     if node['end'] <= start or end <= node['start']:
@@ -208,7 +201,7 @@ def _without_span(node, start, end):
     return dict(node, children=children) if children else None
 
 
-def _mask_checks(spans, rows, admitted, times):
+def _mask_checks(spans, rows, admitted):
     candidates = [r['span'] for r in rows if r['contested']]
     intervals = _token_ranges(spans, candidates)
     checks = {}
@@ -220,32 +213,29 @@ def _mask_checks(spans, rows, admitted, times):
             checks[p] = dict(skipped='unaligned_candidate')
             continue
         start, end = intervals[p]
-        # A partially masked phrase cannot inherit the full SUTime mention.
-        intact = {(a, b) for a, b in times if b <= start or end <= a}
         passed = []
         for rank, root in admitted.items():
             masked = _without_span(root, start, end)
-            if masked is not None and clause_frames([masked], times=intact):
+            if masked is not None and clause_frames([masked]):
                 passed.append(rank)
         checks[p] = dict(removed=[tuple(s) for s in spans[start:end]], total=len(admitted),
                          passed=passed, reject=not passed)
     return checks
 
 
-def grammaticality_check(text, spans, analyses, rows, dt_trees, parser, temporal):
+def grammaticality_check(spans, analyses, rows):
     """Only recheck admitted original CTs; never retag, reparse or consult DT edges."""
     admitted = {}
     supports, patterns = defaultdict(list), defaultdict(set)
-    times = time_tokens(spans, temporal)
     for rank, (nodes, tags) in enumerate(analyses, 1):
-        frames = clause_frames(nodes, times=times)
+        frames = clause_frames(nodes)
         if frames:
             admitted[rank] = nodes[-1]
             for span in tags:
                 supports[span].append(rank)
                 patterns[span].update(frames)
 
-    checks = _mask_checks(spans, rows, admitted, times)
+    checks = _mask_checks(spans, rows, admitted)
     removed = []
     for row in rows:
         p = row['span']
@@ -258,4 +248,4 @@ def grammaticality_check(text, spans, analyses, rows, dt_trees, parser, temporal
     return dict(mode='original_ct_mask', dependency_trees_voted=0,
                 template_trees=len(admitted), admitted_ct=list(admitted), removed=removed,
                 template_winners=[dict(span=p, patterns=sorted(patterns[p])) for p in supports if supports[p]],
-                sutime_spans=sorted(temporal), candidates=rows, kept=sorted(row['span'] for row in rows if row['kept']))
+                candidates=rows, kept=sorted(row['span'] for row in rows if row['kept']))

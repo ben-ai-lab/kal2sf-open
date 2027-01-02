@@ -3,8 +3,7 @@ from collections import defaultdict
 
 
 _NE_PHRASES = {
-    **{'NE:' + t: {'NP'} for t in 'NORP FAC ORG GPE LOC PRODUCT EVENT WORK_OF_ART LAW LANGUAGE'.split()},
-    'NE:PERSON': {'NP:proper'},
+    **{'NE:' + t: {'NP'} for t in 'PERSON NORP FAC ORG GPE LOC PRODUCT EVENT WORK_OF_ART LAW LANGUAGE'.split()},
     'NE:DATE': {'NP', 'ADVP'}, 'NE:TIME': {'NP', 'ADVP'},
     **{'NE:' + t: {'QP'} for t in 'PERCENT MONEY QUANTITY ORDINAL CARDINAL'.split()},
 }
@@ -19,7 +18,7 @@ def _phrase_votes(analyses):
 
 
 def _ner_matching(rows, phrases, total):
-    """A contested NE needs its own exact constituent on at least one admitted CT."""
+    """Check contested NEs only when at least one original CT was admitted."""
     for row in rows:
         span = row['span']
         concepts = row['concepts']
@@ -33,7 +32,7 @@ def _ner_matching(rows, phrases, total):
                 continue
             if lexical:
                 continue
-            if not row['contested']:
+            if total == 0 or not row['contested']:
                 active.append(concept)
                 continue
 
@@ -41,7 +40,7 @@ def _ner_matching(rows, phrases, total):
                 allowed = _NE_PHRASES.get(centre, set())
                 votes = sum(not allowed.isdisjoint(tags) for tags in phrases[span])
                 checks[centre] = dict(centre=centre, types=sorted(allowed), votes=votes,
-                                      total=total, weight=votes / total if total else 0.0)
+                                      total=total, weight=votes / total)
             if checks[centre]['votes']:
                 active.append(concept)
         row.update(kept=bool(active), active_concepts=active,

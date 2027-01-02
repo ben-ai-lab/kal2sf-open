@@ -15,13 +15,13 @@ from nlp_module.NLP_stanza_toolkit import (
     ner_text,
     project_sentence_row,
     strip_terminal_punctuation,
+    time_spans,
 )
 from reasoning_stage.reasoning_settings import NER_TOP_K, NER_SCORE_DIFF_THRESHOLD
 
 from nlp_module.BIO_tagging_DA import align_weather_articles, bio_tagging_da
 from .ner_conflict_resolution import record_ne_checks
 from nlp_module.constituency_tree import blind_ptb_candidates, constituency_trees, index_constituents
-from nlp_module.NLP_stanza_toolkit import time_spans
 from nlp_module.universal_dependency import nlp_module_ud
 from .grammaticality_check import POLICY as BOUNDARY_POLICY, grammaticality_check
 from .identify_candidate_entities import (
@@ -35,13 +35,14 @@ def boundary_report(text, trees, candidates, *, constituents=None, decode=None, 
     spans, ct = prepared if prepared is not None else constituency_trees(text, trees, constituents, decode)
     pool = dict(sorted(candidates.items()))
     analyses = index_constituents(spans, ct, pool)
-    temporal = time_spans(text)
     contested = contested_spans(pool)
     rows = [dict(span=p, concepts=sorted(concepts), contested=p in contested)
             for p, concepts in pool.items()]
-    result = grammaticality_check(text, spans, analyses, rows, trees, parser, temporal)
+    result = grammaticality_check(spans, analyses, rows)
     admitted = [analyses[rank - 1] for rank in result['admitted_ct']]
+    temporal = time_spans(text)
     ne_constituent_compliance_check(rows, admitted, temporal)
+    result['sutime_spans'] = sorted(temporal)
     result['kept'] = [row['span'] for row in rows if row['kept']]
     active, winners, boundaries = {}, {}, []
     for row in rows:
